@@ -1,25 +1,25 @@
-import type { Algorithm, Comparison, Outcome, Result, ScenarioKind } from './types';
+import type { Algorithm, Comparison, Outcome, Optimizer, Result, ScenarioKind } from './types';
 import { downloadResult } from './api';
 import { sameInput } from './snapshot';
 
 export const number = (value: number | null | undefined) => value == null ? '—' : value.toLocaleString('en-GB', { maximumFractionDigits: 3 });
 const percent = (value: number | null) => value == null ? 'N/A' : `${(value * 100).toFixed(1)}%`;
-export const methodName = (method: Algorithm) => method === 'gurobi' ? 'Gurobi MILP' : 'Greedy heuristic';
+export const methodName = (method: Algorithm) => ({ gurobi: 'Gurobi MILP', greedy: 'Greedy heuristic', branch_and_bound: 'Custom branch-and-bound' })[method];
 const statuses: Record<Result['status'], string> = {
   optimal: 'Optimal', feasible: 'Feasible · unproven', heuristic_feasible: 'Heuristic · feasible',
   no_solution: 'No incumbent', solver_unavailable: 'Solver unavailable', solver_error: 'Solver error', invalid_result: 'Invalid result',
 };
 const accepted = (result?: Result | null) => result?.solution && result.validation?.valid ? result.solution : null;
 
-export function ComparisonCard({ kind, comparison, selected, stale, running, onSelect }: {
-  kind: ScenarioKind; comparison: Comparison | null; selected: boolean; stale: boolean; running: boolean; onSelect: () => void;
+export function ComparisonCard({ kind, comparison, optimizer, selected, stale, running, onSelect }: {
+  kind: ScenarioKind; comparison: Comparison | null; optimizer: Optimizer; selected: boolean; stale: boolean; running: boolean; onSelect: () => void;
 }) {
   return <article className={`comparison-card ${selected ? 'selected' : ''}`}>
     <div className="card-title"><h3>{kind === 'original' ? 'Original scenario' : 'Outage scenario'}</h3><span className={`tag ${stale ? 'warning' : ''}`}>{running ? 'Running' : stale ? 'Stale' : comparison ? 'Saved run' : 'Not run'}</span></div>
     <p className="comparison-caption">{comparison?.label ?? (kind === 'original' ? 'Bundled capacity, unchanged.' : 'Apply a capacity outage, then run.')}</p>
     <table className="compact"><caption className="sr-only">{kind} accumulated backlog comparison, unit-shifts</caption><thead><tr><th>Method</th><th>Backlog <span className="unit">unit-shifts</span></th></tr></thead><tbody>
-      {(['gurobi', 'greedy'] as Algorithm[]).map(method => {
-        const outcome = comparison?.[method]; const plan = accepted(outcome?.result);
+      {([comparison?.algorithm ?? optimizer, 'greedy'] as Algorithm[]).map(method => {
+        const outcome = method === 'greedy' ? comparison?.greedy : comparison?.optimizer; const plan = accepted(outcome?.result);
         return <tr key={method}><th scope="row">{methodName(method)}</th><td>{plan ? number(plan.metrics.backlog_unit_shifts) : <span className="muted small">{outcome ? outcome.result ? statuses[outcome.result.status] : 'Request failed' : running ? 'Pending' : '—'}</span>}</td></tr>;
       })}
     </tbody></table>
@@ -28,11 +28,14 @@ export function ComparisonCard({ kind, comparison, selected, stale, running, onS
 }
 
 export function MethodDifference({ comparison }: { comparison: Comparison }) {
-  const gurobi = comparison.gurobi?.result; const greedy = comparison.greedy?.result;
-  const g = accepted(gurobi); const h = accepted(greedy);
-  if (!g || !h || !sameInput(gurobi!.input, greedy!.input)) return null;
+  const optimizer = comparison.optimizer?.result; const greedy = comparison.greedy?.result;
+  const g = accepted(optimizer); const h = accepted(greedy);
+  if (!g || !h || !sameInput(optimizer!.input, greedy!.input)) return null;
   const difference = h.metrics.backlog_unit_shifts - g.metrics.backlog_unit_shifts;
-  return <div className="difference"><span className="eyebrow">Same input · method comparison</span><p><strong>{number(difference)}</strong> unit-shifts of backlog difference <span className="muted">(greedy − Gurobi)</span></p><small>{gurobi!.status === 'optimal' ? 'Gurobi established the minimum backlog under solver tolerances.' : 'Gurobi has a checked feasible plan; minimum backlog is not established.'} Activity and inventory are not optimized.</small></div>;
+  const custom = comparison.algorithm === 'branch_and_bound';
+  const proof = custom ? 'Custom branch-and-bound exhausted or bounded the search tree under numerical tolerances.' : 'Gurobi established the minimum backlog under solver tolerances.';
+  const unproven = `${custom ? 'Custom branch-and-bound' : 'Gurobi'} has a checked feasible plan; minimum backlog is not established.`;
+  return <div className="difference"><span className="eyebrow">Same input · method comparison</span><p><strong>{number(difference)}</strong> unit-shifts of backlog difference <span className="muted">(greedy − {custom ? 'branch-and-bound' : 'Gurobi'})</span></p><small>{optimizer!.status === 'optimal' ? proof : unproven} Activity and inventory are not optimized.</small></div>;
 }
 
 export function ResultDetails({ outcome, method, kind }: { outcome: Outcome | null; method: Algorithm; kind: ScenarioKind }) {
@@ -80,7 +83,7 @@ export function ResultDetails({ outcome, method, kind }: { outcome: Outcome | nu
         return <td className={stock?.backlog_units ? 'has-backlog' : 'muted'} key={shift.id}>{number(stock?.backlog_units)}</td>;
       })}</tr>)}</tbody></table></div>
     </> : <div className="empty-state compact-empty"><h3>No accepted plan to display</h3><p>{result.status === 'no_solution' ? 'The solver finished without an incumbent. A bound alone is not a production plan.' : 'Inspect the outcome above. The result JSON preserves this method’s exact input and diagnostic status.'}</p></div>}
-    <details className="solver-details"><summary>Method details, solver termination &amp; exact input</summary><div className="details-body"><dl className="details-grid"><div><dt>Algorithm</dt><dd>{methodName(result.algorithm)}</dd></div><div><dt>Checked status</dt><dd>{result.status}</dd></div><div><dt>Scenario snapshot</dt><dd>{result.input.name}</dd></div><div><dt>Objective</dt><dd>{number(solution?.objective)} unit-shifts</dd></div>{result.solver ? <><div><dt>Gurobi version</dt><dd>{result.solver.version}</dd></div><div><dt>Termination</dt><dd>{result.solver.termination} ({result.solver.termination_code})</dd></div><div><dt>Raw objective / bound</dt><dd>{number(result.solver.raw_objective)} / {number(result.solver.objective_bound)}</dd></div><div><dt>Relative gap</dt><dd>{percent(result.solver.relative_gap)}</dd></div><div><dt>Solver runtime</dt><dd>{number(result.solver.solve_runtime_seconds)} s</dd></div></> : <div><dt>Solver</dt><dd>No Gurobi solver information for this result.</dd></div>}</dl><p className="small muted">The 10-second Gurobi limit applies to optimization, not the full HTTP request. A 45-second client timeout does not cancel backend work. Inventory and activity have no secondary objective.</p>{Object.keys(result.settings).length > 0 && <pre>{JSON.stringify(result.settings, null, 2)}</pre>}<details className="input-details"><summary>Exact input snapshot</summary><pre>{JSON.stringify(result.input, null, 2)}</pre></details></div></details>
+    <details className="solver-details"><summary>Method details, solver termination &amp; exact input</summary><div className="details-body"><dl className="details-grid"><div><dt>Algorithm</dt><dd>{methodName(result.algorithm)}</dd></div><div><dt>Checked status</dt><dd>{result.status}</dd></div><div><dt>Scenario snapshot</dt><dd>{result.input.name}</dd></div><div><dt>Objective</dt><dd>{number(solution?.objective)} unit-shifts</dd></div>{result.solver ? <><div><dt>Gurobi version</dt><dd>{result.solver.version}</dd></div><div><dt>Termination</dt><dd>{result.solver.termination} ({result.solver.termination_code})</dd></div><div><dt>{result.algorithm === 'branch_and_bound' ? 'Incumbent objective / bound' : 'Raw objective / bound'}</dt><dd>{number(result.solver.raw_objective)} / {number(result.solver.objective_bound)}</dd></div><div><dt>Relative gap</dt><dd>{percent(result.solver.relative_gap)}</dd></div><div><dt>{result.algorithm === 'branch_and_bound' ? 'Search elapsed time' : 'Solver runtime'}</dt><dd>{number(result.solver.solve_runtime_seconds)} s</dd></div></> : <div><dt>Solver</dt><dd>No Gurobi solver information for this result.</dd></div>}{result.algorithm === 'branch_and_bound' && result.solver ? <><div><dt>LP algorithm</dt><dd>Dual simplex (Method=1)</dd></div><div><dt>Root LP lower bound</dt><dd>{number(result.solver.root_relaxation_objective)}</dd></div><div><dt>LP nodes explored</dt><dd>{number(result.solver.nodes_explored)}</dd></div><div><dt>Open search nodes</dt><dd>{number(result.solver.open_nodes)}</dd></div></> : null}</dl><p className="small muted">{result.algorithm === 'branch_and_bound' ? 'The 10-second custom search budget includes setup and all LP nodes, checked between operations. Licensing and construction cannot be interrupted, so it is not a hard request deadline.' : 'The 10-second Gurobi limit applies to optimization, not the full HTTP request.'} A 45-second client timeout does not cancel backend work. Inventory and activity have no secondary objective.</p>{Object.keys(result.settings).length > 0 && <pre>{JSON.stringify(result.settings, null, 2)}</pre>}<details className="input-details"><summary>Exact input snapshot</summary><pre>{JSON.stringify(result.input, null, 2)}</pre></details></div></details>
   </>;
 }
 

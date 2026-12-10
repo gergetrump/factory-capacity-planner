@@ -2,7 +2,7 @@ from importlib.resources import files
 
 from .schema import Scenario
 
-EXAMPLE_IDS = ("base", "tiny", "lookahead")
+EXAMPLE_IDS = ("base", "tiny", "lookahead", "crew_limited")
 
 
 def load_example(name: str) -> Scenario:

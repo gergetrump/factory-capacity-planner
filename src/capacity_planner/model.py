@@ -45,11 +45,65 @@ def assess_solver_result(s: Scenario, info: SolverInfo, candidate: Solution | No
     return Result(**common, status=status, solution=candidate, validation=report)
 
 
+def build_model(s: Scenario, gp, m, *, continuous=False):
+    """One formulation shared by native MILP and custom LP-based search."""
+    ps = sorted(p.id for p in s.products)
+    cs = sorted(c.id for c in s.cells)
+    ts = [t.id for t in s.ordered_shifts]
+    rates = {(r.product_id, r.cell_id): r.minutes_per_unit for r in s.processing_times}
+    cap = {(r.cell_id, r.shift_id): r.available_machine_minutes for r in s.capacity}
+    demand = {(r.product_id, r.shift_id): r.due_units for r in s.demand}
+    initial = {p.id: p.initial_inventory_units for p in s.products}
+    qmax = {p: max(0, sum(demand[p, t] for t in ts) - initial[p]) for p in ps}
+    imax = {p: initial[p] + qmax[p] for p in ps}
+    bmax = {(p, t): sum(demand[p, u] for u in ts[:i + 1]) for p in ps for i, t in enumerate(ts)}
+    upper = {(p, c, t): min(qmax[p], cap[c, t] // rates[p, c]) for p, c in rates for t in ts}
+    integer_type = gp.GRB.CONTINUOUS if continuous else gp.GRB.INTEGER
+    binary_type = gp.GRB.CONTINUOUS if continuous else gp.GRB.BINARY
+    x = {k: m.addVar(vtype=integer_type, ub=u, name=f"x[{','.join(k)}]") for k, u in upper.items()}
+    y = {(c, t): m.addVar(vtype=binary_type, ub=1, name=f"y[{c},{t}]") for c, t in product(cs, ts)}
+    inv = {(p, t): m.addVar(vtype=integer_type, ub=imax[p], name=f"I[{p},{t}]") for p, t in product(ps, ts)}
+    back = {(p, t): m.addVar(vtype=integer_type, ub=bmax[p, t], name=f"B[{p},{t}]") for p, t in product(ps, ts)}
+    z = {(p, t): m.addVar(vtype=binary_type, ub=1, name=f"sign[{p},{t}]") for p, t in product(ps, ts)}
+    for c, t in product(cs, ts):
+        eligible = [p for p in ps if (p, c) in rates]
+        m.addConstr(gp.quicksum(rates[p, c] * x[p, c, t] for p in eligible) <= cap[c, t] * y[c, t], name=f"capacity[{c},{t}]")
+        m.addConstr(y[c, t] <= gp.quicksum(x[p, c, t] for p in eligible), name=f"nonempty[{c},{t}]")
+        for p in eligible:
+            m.addConstr(x[p, c, t] <= upper[p, c, t] * y[c, t], name=f"activation[{p},{c},{t}]")
+    for t in s.ordered_shifts:
+        m.addConstr(gp.quicksum(c.crew_operators * y[c.id, t.id] for c in s.cells) <= t.available_operators, name=f"staff[{t.id}]")
+    for p in ps:
+        eligible = [c for c in cs if (p, c) in rates]
+        m.addConstr(gp.quicksum(x[p, c, t] for c in eligible for t in ts) <= qmax[p], name=f"useful[{p}]")
+        for i, t in enumerate(ts):
+            prev = initial[p] if i == 0 else inv[p, ts[i - 1]] - back[p, ts[i - 1]]
+            m.addConstr(inv[p, t] - back[p, t] == prev + gp.quicksum(x[p, c, t] for c in eligible) - demand[p, t], name=f"balance[{p},{t}]")
+            m.addConstr(inv[p, t] <= imax[p] * z[p, t], name=f"inventory_sign[{p},{t}]")
+            m.addConstr(back[p, t] <= bmax[p, t] * (1 - z[p, t]), name=f"backlog_sign[{p},{t}]")
+    m.setObjective(gp.quicksum(back.values()), gp.GRB.MINIMIZE)
+    m.update()
+    return x, y, inv, back, z
+
+
+def extract_solution(s: Scenario, groups, values=None):
+    """Retain actual solver stock/activity decisions for independent checking."""
+    x, y, inv, back, _ = groups
+    def value(v):
+        return _integer(v.X if values is None else values[v.index])
+    return make_solution(s, {k: value(v) for k, v in x.items()},
+                         activity={k: value(v) for k, v in y.items()},
+                         stock={k: (value(inv[k]), value(back[k])) for k in inv})
+
+
 def solve(s: Scenario, algorithm="gurobi", time_limit=10) -> Result:
-    if algorithm not in ("gurobi", "greedy"):
-        raise ValueError("Algorithm must be gurobi or greedy")
+    if algorithm not in ("gurobi", "greedy", "branch_and_bound"):
+        raise ValueError("Algorithm must be gurobi, greedy or branch_and_bound")
     if type(time_limit) is not int or not 1 <= time_limit <= 60:
         raise ValueError("Solver time limit must be an integer from 1 to 60 seconds")
+    if algorithm == "branch_and_bound":
+        from .branch_and_bound import solve_branch_and_bound
+        return solve_branch_and_bound(s, time_limit)
     if algorithm == "greedy":
         candidate = plan_greedy(s)
         report = check_solution(s, candidate)
@@ -72,39 +126,7 @@ def solve(s: Scenario, algorithm="gurobi", time_limit=10) -> Result:
             with gp.Model("synthetic_capacity", env=env) as m:
                 for k, v in settings.items():
                     m.setParam(k, v)
-                ps = sorted(p.id for p in s.products)
-                cs = sorted(c.id for c in s.cells)
-                ts = [t.id for t in s.ordered_shifts]
-                rates = {(r.product_id, r.cell_id): r.minutes_per_unit for r in s.processing_times}
-                cap = {(r.cell_id, r.shift_id): r.available_machine_minutes for r in s.capacity}
-                demand = {(r.product_id, r.shift_id): r.due_units for r in s.demand}
-                initial = {p.id: p.initial_inventory_units for p in s.products}
-                qmax = {p: max(0, sum(demand[p, t] for t in ts) - initial[p]) for p in ps}
-                imax = {p: initial[p] + qmax[p] for p in ps}
-                bmax = {(p, t): sum(demand[p, u] for u in ts[:i + 1]) for p in ps for i, t in enumerate(ts)}
-                upper = {(p, c, t): min(qmax[p], cap[c, t] // rates[p, c]) for p, c in rates for t in ts}
-                x = {k: m.addVar(vtype=gp.GRB.INTEGER, ub=u, name=f"x[{','.join(k)}]") for k, u in upper.items()}
-                y = {(c, t): m.addVar(vtype=gp.GRB.BINARY, name=f"y[{c},{t}]") for c, t in product(cs, ts)}
-                inv = {(p, t): m.addVar(vtype=gp.GRB.INTEGER, ub=imax[p], name=f"I[{p},{t}]") for p, t in product(ps, ts)}
-                back = {(p, t): m.addVar(vtype=gp.GRB.INTEGER, ub=bmax[p, t], name=f"B[{p},{t}]") for p, t in product(ps, ts)}
-                z = {(p, t): m.addVar(vtype=gp.GRB.BINARY, name=f"sign[{p},{t}]") for p, t in product(ps, ts)}
-                for c, t in product(cs, ts):
-                    eligible = [p for p in ps if (p, c) in rates]
-                    m.addConstr(gp.quicksum(rates[p, c] * x[p, c, t] for p in eligible) <= cap[c, t] * y[c, t], name=f"capacity[{c},{t}]")
-                    m.addConstr(y[c, t] <= gp.quicksum(x[p, c, t] for p in eligible), name=f"nonempty[{c},{t}]")
-                    for p in eligible:
-                        m.addConstr(x[p, c, t] <= upper[p, c, t] * y[c, t], name=f"activation[{p},{c},{t}]")
-                for t in s.ordered_shifts:
-                    m.addConstr(gp.quicksum(c.crew_operators * y[c.id, t.id] for c in s.cells) <= t.available_operators, name=f"staff[{t.id}]")
-                for p in ps:
-                    eligible = [c for c in cs if (p, c) in rates]
-                    m.addConstr(gp.quicksum(x[p, c, t] for c in eligible for t in ts) <= qmax[p], name=f"useful[{p}]")
-                    for i, t in enumerate(ts):
-                        prev = initial[p] if i == 0 else inv[p, ts[i - 1]] - back[p, ts[i - 1]]
-                        m.addConstr(inv[p, t] - back[p, t] == prev + gp.quicksum(x[p, c, t] for c in eligible) - demand[p, t], name=f"balance[{p},{t}]")
-                        m.addConstr(inv[p, t] <= imax[p] * z[p, t], name=f"inventory_sign[{p},{t}]")
-                        m.addConstr(back[p, t] <= bmax[p, t] * (1 - z[p, t]), name=f"backlog_sign[{p},{t}]")
-                m.setObjective(gp.quicksum(back.values()), gp.GRB.MINIMIZE)
+                groups = build_model(s, gp, m)
                 m.optimize()
                 names = {getattr(gp.GRB, n): n for n in ("OPTIMAL", "INFEASIBLE", "INF_OR_UNBD", "UNBOUNDED", "TIME_LIMIT", "INTERRUPTED", "NUMERIC", "SUBOPTIMAL", "WORK_LIMIT", "NODE_LIMIT", "MEM_LIMIT", "SOLUTION_LIMIT")}
                 has_solution = m.SolCount > 0
@@ -120,9 +142,7 @@ def solve(s: Scenario, algorithm="gurobi", time_limit=10) -> Result:
                 if has_solution:
                     try:
                         # Preserve raw solver state decisions: never reconstruct them to conceal a model error.
-                        candidate = make_solution(s, {k: _integer(v.X) for k, v in x.items()},
-                                                  activity={k: _integer(v.X) for k, v in y.items()},
-                                                  stock={k: (_integer(inv[k].X), _integer(back[k].X)) for k in inv})
+                        candidate = extract_solution(s, groups)
                     except ValueError:
                         return Result(**common, solver=info, status="invalid_result", error="Solver decisions could not be extracted as valid integers")
                 return assess_solver_result(s, info, candidate, settings)

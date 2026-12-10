@@ -9,7 +9,8 @@ export interface Scenario {
   capacity: { cell_id: string; shift_id: string; available_machine_minutes: number }[];
   demand: { product_id: string; shift_id: string; due_units: number }[];
 }
-export type Algorithm = 'gurobi' | 'greedy';
+export type Algorithm = 'gurobi' | 'greedy' | 'branch_and_bound';
+export type Optimizer = Exclude<Algorithm, 'greedy'>;
 export type ScenarioKind = 'original' | 'outage';
 export interface Result {
   format_version: 1;
@@ -21,6 +22,8 @@ export interface Result {
     version: string; termination: string; termination_code: number;
     raw_objective: number | null; objective_bound: number | null;
     relative_gap: number | null; solve_runtime_seconds: number;
+    root_relaxation_objective?: number | null;
+    nodes_explored?: number | null; open_nodes?: number | null;
   };
   solution: null | {
     objective: number;
@@ -42,7 +45,8 @@ export interface Outcome { result: Result | null; error: string | null }
 export interface Comparison {
   input: Scenario;
   label: string;
-  gurobi: Outcome | null;
+  algorithm: Optimizer;
+  optimizer: Outcome | null;
   greedy: Outcome | null;
 }
 export interface Example { id: string; scenario: Scenario }

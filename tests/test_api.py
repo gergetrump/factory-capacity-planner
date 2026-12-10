@@ -20,7 +20,7 @@ def test_examples_and_greedy_without_gurobi(monkeypatch):
     def no_solver(name): raise AssertionError('Greedy must not initialize Gurobi')
     monkeypatch.setattr('capacity_planner.model.import_module', no_solver)
     examples = client.get('/api/examples')
-    assert examples.status_code == 200 and [r['id'] for r in examples.json()] == ['base', 'tiny', 'lookahead']
+    assert examples.status_code == 200 and [r['id'] for r in examples.json()] == ['base', 'tiny', 'lookahead', 'crew_limited']
     response = client.post('/api/solve', json=payload())
     r = Result.model_validate(response.json())
     assert response.status_code == 200 and r.status == 'heuristic_feasible'

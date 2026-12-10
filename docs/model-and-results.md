@@ -70,3 +70,11 @@ Tests exercise schema rejection, mutation of valid plans, stock and staffing edg
 Use the README commands and `scripts/record_results.py`. The environment record states Python/platform, source revision (or `uncommitted`) and working-tree state. No source commit has been fabricated. The first local output was produced using Python 3.12.15/Gurobi 14.0.0 on Linux x86_64. Setup uses an isolated virtual environment and checked-in dependency locks.
 
 Useful model variations include reducing shift staffing, introducing initial stock, and adding a secondary objective to break ties. Keep each experiment's input and result together.
+
+## Custom branch-and-bound search
+
+`branch_and_bound.py` reuses the same formulation with all original integer/binary variables made continuous. At each node Gurobi solves only an LP using explicit dual simplex (`Method=1`, `Presolve=0`). Python manages a depth-first stack, floor/ceiling branches on the first fractional variable, a checked zero-production incumbent, and pruning by infeasibility or a lower bound no better than the incumbent. Every variable has an integer domain in the original formulation; sign selectors and stock states are included, not just production/activation.
+
+An optimal node LP objective bounds its descendants. Unsolved children inherit that bound; if an LP is interrupted, its inherited bound is retained rather than mistaking a primal objective for a lower bound. Global bounds account for all still-open nodes. Exhausting or bounding all nodes proves optimality under the configured numerical tolerances; a search limit with unresolved nodes yields a checked `feasible` plan. A zero-backlog seed proves optimality immediately because backlog is nonnegative. Root LP objective and node counts appear as optional solver metadata; historical saved results remain readable.
+
+The custom search has no cutting planes, primal heuristics, warm starts or parallelism, and is intended for small cases. Native Gurobi remains the default/reference. Existing benchmark observations do not measure this new method.

@@ -160,9 +160,13 @@ class SolverInfo(Record):
     objective_bound: float | None
     relative_gap: float | None
     solve_runtime_seconds: float
+    # Optional: absent in historical/native results; describes Python-managed search.
+    root_relaxation_objective: float | None = None
+    nodes_explored: int | None = None
+    open_nodes: int | None = None
 
 
-Algorithm = Literal["gurobi", "greedy"]
+Algorithm = Literal["gurobi", "greedy", "branch_and_bound"]
 Status = Literal["optimal", "feasible", "heuristic_feasible", "no_solution",
                  "solver_unavailable", "solver_error", "invalid_result"]
 

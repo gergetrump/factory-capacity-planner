@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "name": "Crew-limited production",
+  "data_origin": "synthetic",
+  "products": [
+    {
+      "id": "A",
+      "initial_inventory_units": 0
+    }
+  ],
+  "cells": [
+    {
+      "id": "C1",
+      "crew_operators": 2
+    }
+  ],
+  "processing_times": [
+    {
+      "product_id": "A",
+      "cell_id": "C1",
+      "minutes_per_unit": 1
+    }
+  ],
+  "shifts": [
+    {
+      "id": "T1",
+      "index": 1,
+      "duration_minutes": 2,
+      "available_operators": 1
+    }
+  ],
+  "capacity": [
+    {
+      "cell_id": "C1",
+      "shift_id": "T1",
+      "available_machine_minutes": 2
+    }
+  ],
+  "demand": [
+    {
+      "product_id": "A",
+      "shift_id": "T1",
+      "due_units": 2
+    }
+  ]
+}

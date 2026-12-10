@@ -1,0 +1,130 @@
+{
+  "format_version": 1,
+  "input": {
+    "schema_version": 1,
+    "name": "Crew-limited production",
+    "data_origin": "synthetic",
+    "products": [
+      {
+        "id": "A",
+        "initial_inventory_units": 0
+      }
+    ],
+    "cells": [
+      {
+        "id": "C1",
+        "crew_operators": 2
+      }
+    ],
+    "processing_times": [
+      {
+        "product_id": "A",
+        "cell_id": "C1",
+        "minutes_per_unit": 1
+      }
+    ],
+    "shifts": [
+      {
+        "id": "T1",
+        "index": 1,
+        "duration_minutes": 2,
+        "available_operators": 1
+      }
+    ],
+    "capacity": [
+      {
+        "cell_id": "C1",
+        "shift_id": "T1",
+        "available_machine_minutes": 2
+      }
+    ],
+    "demand": [
+      {
+        "product_id": "A",
+        "shift_id": "T1",
+        "due_units": 2
+      }
+    ]
+  },
+  "algorithm": "branch_and_bound",
+  "status": "optimal",
+  "settings": {
+    "Method": 1,
+    "Presolve": 0,
+    "Threads": 1,
+    "FeasibilityTol": 1e-07,
+    "OptimalityTol": 1e-07,
+    "TimeLimit": 10,
+    "IntegralityTolerance": 1e-06
+  },
+  "solver": {
+    "version": "14.0.0",
+    "termination": "OPTIMAL",
+    "termination_code": 2,
+    "raw_objective": 2.0,
+    "objective_bound": 2.0,
+    "relative_gap": 0.0,
+    "solve_runtime_seconds": 0.01915883645415306,
+    "root_relaxation_objective": 1.0,
+    "nodes_explored": 3,
+    "open_nodes": 0
+  },
+  "solution": {
+    "objective": 2,
+    "production": [
+      {
+        "product_id": "A",
+        "cell_id": "C1",
+        "shift_id": "T1",
+        "units": 0
+      }
+    ],
+    "activity": [
+      {
+        "cell_id": "C1",
+        "shift_id": "T1",
+        "active": 0
+      }
+    ],
+    "stock": [
+      {
+        "product_id": "A",
+        "shift_id": "T1",
+        "inventory_units": 0,
+        "backlog_units": 2
+      }
+    ],
+    "metrics": {
+      "backlog_unit_shifts": 2,
+      "final_backlog_units": 2,
+      "active_cell_shifts": 0,
+      "inventory_unit_shifts": 0,
+      "produced_units": 0,
+      "machine_minutes_used": 0,
+      "machine_minutes_available": 2,
+      "capacity_utilization": 0.0,
+      "cell_usage": [
+        {
+          "cell_id": "C1",
+          "shift_id": "T1",
+          "used_minutes": 0,
+          "available_minutes": 2,
+          "utilization": 0.0
+        }
+      ],
+      "staffing": [
+        {
+          "shift_id": "T1",
+          "reserved_operators": 0,
+          "available_operators": 1,
+          "reservation_share": 0.0
+        }
+      ]
+    }
+  },
+  "validation": {
+    "valid": true,
+    "errors": []
+  },
+  "error": null
+}

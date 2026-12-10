@@ -15,6 +15,7 @@ const results = ['base-gurobi', 'base-greedy', 'short_outage-gurobi', 'short_out
   result.input.name = base.name;
   return result;
 });
+results.push(fixture('crew_limited-branch_and_bound'), fixture('crew_limited-greedy'));
 type SolveRequest = { scenario: Scenario; algorithm: Algorithm; solver_time_limit_seconds: number };
 
 async function replayApi(page: Page, mode: 'normal' | 'unavailable' | 'mismatched' = 'normal') {
@@ -31,7 +32,7 @@ async function replayApi(page: Page, mode: 'normal' | 'unavailable' | 'mismatche
       return;
     }
     const response = structuredClone(saved);
-    if (mode === 'unavailable' && request.algorithm === 'gurobi') {
+    if (mode === 'unavailable' && request.algorithm !== 'greedy') {
       Object.assign(response, { status: 'solver_unavailable', solver: null, solution: null, validation: null,
         error: 'Gurobi is unavailable in this replayed failure case.' });
       await route.fulfill({ status: 503, json: response });
@@ -187,3 +188,71 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+
+for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  test(`custom optimizer selection clears comparisons and exports exact results at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const api = await replayApi(page);
+    const custom = fixture('crew_limited-branch_and_bound');
+    await page.route('**/api/examples', route => route.fulfill({ json: [
+      { id: 'base', scenario: base }, { id: 'crew_limited', scenario: custom.input },
+    ] }));
+    await page.goto('/');
+    await expect(page.getByRole('combobox', { name: 'Optimizer', exact: true })).toHaveValue('gurobi');
+    await runComparison(page, 'original');
+    await page.getByRole('button', { name: 'Apply outage', exact: true }).click();
+    await runComparison(page, 'outage');
+    await page.getByRole('combobox', { name: 'Optimizer', exact: true }).selectOption('branch_and_bound');
+    await expect(page.getByRole('article').getByText('Not run', { exact: true })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: /Download result JSON/ })).toBeHidden();
+    await expect(page.getByRole('status')).toContainText('Saved comparisons cleared');
+    expect(api.requests).toHaveLength(4); // Selection does not trigger a solve.
+    await page.getByRole('combobox', { name: 'Example', exact: true }).selectOption('crew_limited');
+    await runComparison(page, 'original');
+    expect(api.requests.map(request => request.algorithm)).toEqual([
+      'gurobi', 'greedy', 'gurobi', 'greedy', 'branch_and_bound', 'greedy',
+    ]);
+    expect(api.requests[4].scenario).toEqual(api.requests[5].scenario);
+    const saved = await download(page);
+    expect(saved.filename).toBe('capacity-plan-original-branch_and_bound.json');
+    expect(saved.result).toEqual(custom);
+    await expect(page.getByText('Custom branch-and-bound exhausted or bounded the search tree', { exact: false })).toBeVisible();
+    await expect(page.getByText('Gurobi established the minimum backlog', { exact: false })).toBeHidden();
+    await page.getByText('Method details, solver termination & exact input', { exact: true }).click();
+    const details = page.locator('.solver-details');
+    await expect(details.getByText('Dual simplex (Method=1)', { exact: true })).toBeVisible();
+    await expect(details.locator('div').filter({ has: page.getByText('Root LP lower bound', { exact: true }) }).last()).toContainText('1');
+    await expect(details.locator('div').filter({ has: page.getByText('LP nodes explored', { exact: true }) }).last()).toContainText('3');
+    await expect(details.getByText('Incumbent objective / bound', { exact: true })).toBeVisible();
+    await expect(details.getByText('The 10-second custom search budget includes setup', { exact: false })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: `test-results/custom-solver-${viewport.width}.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Greedy heuristic', exact: true }).click();
+    expect((await download(page)).result).toEqual(fixture('crew_limited-greedy'));
+    await page.getByRole('combobox', { name: 'Optimizer', exact: true }).selectOption('gurobi');
+    await expect(page.getByRole('article').getByText('Not run', { exact: true })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: /Download result JSON/ })).toBeHidden();
+    expect(api.requests).toHaveLength(6);
+    expect(api.unmatched).toEqual([]);
+  });
+}
+
+test('unavailable custom optimizer preserves diagnostic without a false proof', async ({ page }) => {
+  const api = await replayApi(page, 'unavailable');
+  const custom = fixture('crew_limited-branch_and_bound');
+  await page.route('**/api/examples', route => route.fulfill({ json: [{ id: 'crew_limited', scenario: custom.input }] }));
+  await page.goto('/');
+  await page.getByRole('combobox', { name: 'Optimizer', exact: true }).selectOption('branch_and_bound');
+  await runComparison(page, 'original');
+  const details = page.getByRole('region', { name: 'Inspect the plan' });
+  await expect(details.getByText('Solver unavailable', { exact: true })).toBeVisible();
+  await expect(details.getByText('No accepted plan to display', { exact: true })).toBeVisible();
+  await expect(page.getByText('Same input · method comparison', { exact: true })).toBeHidden();
+  const saved = await download(page);
+  expect(saved.result.algorithm).toBe('branch_and_bound');
+  expect(saved.result.solution).toBeNull();
+  await page.getByRole('button', { name: 'Greedy heuristic', exact: true }).click();
+  expect((await download(page)).result).toEqual(fixture('crew_limited-greedy'));
+  expect(api.requests.map(request => request.algorithm)).toEqual(['branch_and_bound', 'greedy']);
+});

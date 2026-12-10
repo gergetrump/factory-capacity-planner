@@ -32,7 +32,7 @@ def main():
     source = run.add_mutually_exclusive_group(required=True)
     source.add_argument("--input")
     source.add_argument("--example", choices=EXAMPLE_IDS)
-    run.add_argument("--algorithm", choices=["gurobi", "greedy"], default="gurobi")
+    run.add_argument("--algorithm", choices=["gurobi", "greedy", "branch_and_bound"], default="gurobi")
     run.add_argument("--time-limit", type=int, choices=range(1, 61), default=10, metavar="1..60")
     run.add_argument("--outage-cell")
     run.add_argument("--outage-start", type=int)
