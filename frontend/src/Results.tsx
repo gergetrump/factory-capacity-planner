@@ -40,6 +40,11 @@ export function ResultDetails({ outcome, method, kind }: { outcome: Outcome | nu
   if (!outcome.result) return <div role="alert" className="notice error"><strong>{methodName(method)} request failed</strong><p>{outcome.error}</p><p>The other method’s outcome is kept separately.</p></div>;
   const result = outcome.result; const solution = accepted(result); const metrics = solution?.metrics;
   const shifts = [...result.input.shifts].sort((a, b) => a.index - b.index);
+  const inventoryByShift = new Map<string, number>();
+  for (const row of solution?.stock ?? []) {
+    inventoryByShift.set(row.shift_id, (inventoryByShift.get(row.shift_id) ?? 0) + row.inventory_units);
+  }
+  const peakInventory = Math.max(0, ...inventoryByShift.values());
   return <>
     <div className="result-meta"><div className="result-state"><span className={`status-dot ${solution ? 'good' : 'bad'}`} /><strong>{statuses[result.status]}</strong><span className="muted">{result.validation?.valid ? 'Independently checked' : result.validation ? 'Validation failed' : 'No candidate checked'}</span></div><button className="secondary small-button" onClick={() => downloadResult(result, kind)}>Download result JSON <span aria-hidden="true">↓</span></button></div>
     {result.error && <div role="alert" className="notice error">{result.error}</div>}
@@ -49,8 +54,10 @@ export function ResultDetails({ outcome, method, kind }: { outcome: Outcome | nu
         <div className="kpi primary-kpi"><span className="eyebrow">Only objective</span><strong>{number(metrics.backlog_unit_shifts)}</strong><span>Accumulated backlog</span><small>unit-shifts overdue</small></div>
         <div className="kpi"><span className="eyebrow">At horizon end</span><strong>{number(metrics.final_backlog_units)}</strong><span>Final backlog</span><small>units overdue</small></div>
         <div className="kpi"><span className="eyebrow">Reported · unoptimized</span><strong>{number(metrics.active_cell_shifts)}</strong><span>Active cell-shifts</span><small>whole-shift crew reservations</small></div>
-        <div className="kpi"><span className="eyebrow">Reported · unoptimized</span><strong>{number(metrics.inventory_unit_shifts)}</strong><span>Inventory</span><small>unit-shifts held</small></div>
+        <div className="kpi"><span className="eyebrow">Reported · unoptimized</span><strong>{number(metrics.inventory_unit_shifts)}</strong><span>Accumulated inventory</span><small>unit-shifts held</small></div>
+        <div className="kpi"><span className="eyebrow">Reported · unoptimized</span><strong>{number(peakInventory)}</strong><span>Peak inventory</span><small>units held at one shift end</small></div>
       </div>
+      <p className="inventory-explanation"><strong>Accumulated inventory</strong> sums end-of-shift stock across all products and shifts. The same unit counts again for each shift it remains in stock. <strong>Peak inventory</strong> is the largest total stock at any shift end. Both are reported, not minimized.</p>
       <div className="section-heading"><div><h3>Production allocation</h3><p>Whole units by cell and shift. Open an allocation to see product quantities.</p></div><span className="tag">{number(metrics.produced_units)} units produced</span></div>
       <div className="table-scroll"><table className="allocation-table"><caption className="sr-only">Production allocation in units</caption><thead><tr><th scope="col">Cell / crew</th>{shifts.map(shift => <th scope="col" key={shift.id}>{shift.id}<small>Shift {shift.index}</small></th>)}</tr></thead><tbody>{result.input.cells.map(cell => <tr key={cell.id}><th scope="row">{cell.id}<small>{cell.crew_operators} operators</small></th>{shifts.map(shift => {
         const rows = solution.production.filter(row => row.cell_id === cell.id && row.shift_id === shift.id && row.units > 0);

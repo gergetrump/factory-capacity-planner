@@ -1,6 +1,6 @@
 # UI regression tests
 
-Three Playwright tests exercise the real React application in Chromium, including actual JSON downloads. HTTP responses are intercepted and replayed from checked saved results. No FastAPI server, Python environment, Gurobi installation or solver license is needed for this suite.
+Five Playwright tests exercise the real React application in Chromium, including actual JSON downloads. HTTP responses are intercepted and replayed from checked saved results. No FastAPI server, Python environment, Gurobi installation or solver license is needed for this suite.
 
 ## Run
 
@@ -25,6 +25,7 @@ The GitHub Actions frontend job now builds the application, installs Chromium an
 | Saved snapshots, stale state and references | Run original capacity, then a C3 outage in shifts 5–6. Both methods must receive identical captured inputs. Selecting an end shift of 10 alone leaves the applied input unchanged; applying that edit makes the saved outage result stale. The rendered current-input JSON must show outage shifts 5–10, while actual downloaded Gurobi and greedy results must still equal the complete saved 5–6 results. Reset restores the original reference; the saved outage reference remains available. Editing/resetting must not silently solve again. |
 | Solver unavailable | Replay a Gurobi `503` response with `solver_unavailable` and no solution. Show its diagnostic without an accepted plan or a false method comparison, then show/download the separately successful greedy plan. The unavailable result's input and null solution must also survive download. |
 | Wrong response input | Replay a Gurobi result whose input differs from the request. Reject it rather than compare/display/export it as the requested plan; preserve the successful greedy outcome. |
+| Compatibility and inventory (desktop/mobile) | Verify the visible product–cell matrix before solving, unchanged compatibility after an outage, and changed rows/columns when switching examples. Replay recorded stock totals to distinguish 463 accumulated unit-shifts from 90 peak units, then verify both become zero for greedy. Check document width at 1280px and 390px. |
 
 The replay loads the [base and short-outage result files](results) directly. The Python outage helper appends an outage suffix to the scenario name; the browser preserves the base name. Tests normalize **only that display name**. A response is served only when the requested method and complete scenario equal a known fixture. The tests do not copy arbitrary request inputs into successful fixtures or generate fresh solver answers.
 

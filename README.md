@@ -54,6 +54,8 @@ Then visit http://127.0.0.1:5173 on the device holding that tunnel. No public de
 4. Select the tiny lookahead example to explain the optimizer/greedy difference without a large table.
 5. Inspect the allocation, stock, resources and solver details. Export a result and check its included input using `planner check`.
 
+The scenario panel displays product–cell compatibility and processing minutes per unit, alongside each cell's crew requirement. An outage changes available machine time without changing compatibility. Results distinguish accumulated inventory (end-of-shift stock summed across products and shifts, in unit-shifts) from peak inventory (the largest total stock at any shift end, in units). Both inventory measures are descriptive, not minimized.
+
 Use the method comparison on identical inputs. Changes in inventory or active cells are **not efficiency improvements** because those measures are not minimized. Edits after a run make its displayed input stale; saved results always contain the snapshot actually solved.
 
 ## CLI

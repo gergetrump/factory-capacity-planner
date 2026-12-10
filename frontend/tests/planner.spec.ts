@@ -147,3 +147,43 @@ test('a response for a different input is rejected without discarding the other 
   expect(api.requests.map(r => r.algorithm)).toEqual(['gurobi', 'greedy']);
   expect(api.unmatched).toEqual([]);
 });
+
+for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  test(`compatibility and inventory measures remain clear at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await replayApi(page);
+    const lookahead = fixture('lookahead-gurobi').input;
+    await page.route('**/api/examples', route => route.fulfill({ json: [
+      { id: 'base', scenario: base }, { id: 'lookahead', scenario: lookahead },
+    ] }));
+    await page.goto('/');
+    const matrix = page.getByRole('table', { name: /Processing time in minutes per unit/ });
+    await expect(matrix).toBeVisible(); // No collapsed input details or solve needed.
+    await expect(matrix.getByRole('row')).toHaveCount(4);
+    await expect(matrix.getByRole('row').nth(1).getByRole('cell')).toHaveText(['3 operators', '6', '10', '—', '—']);
+    await expect(matrix.getByRole('row').nth(3).getByRole('cell')).toHaveText(['4 operators', '—', '7', '12', '15']);
+    const compatibility = await matrix.innerText();
+    await page.getByRole('button', { name: 'Apply outage', exact: true }).click();
+    await expect(matrix).toHaveText(compatibility, { useInnerText: true });
+    await page.getByRole('button', { name: 'Reset input', exact: true }).click();
+    await runComparison(page, 'original');
+    const accumulated = page.locator('.kpi').filter({ has: page.getByText('Accumulated inventory', { exact: true }) });
+    const peak = page.locator('.kpi').filter({ has: page.getByText('Peak inventory', { exact: true }) });
+    // Hand-summed recorded stock totals by shift: 13,45,48,60,90,55,58,39,55,0.
+    // Distinguishes a per-shift sum from a single product maximum or horizon sum.
+    await expect(accumulated.locator('strong')).toHaveText('463');
+    await expect(peak.locator('strong')).toHaveText('90');
+    await page.screenshot({ path: `test-results/dashboard-${viewport.width}.png`, fullPage: true });
+    await expect(page.getByText('The same unit counts again for each shift it remains in stock.', { exact: false })).toBeVisible();
+    await page.getByRole('button', { name: 'Greedy heuristic', exact: true }).click();
+    await expect(accumulated.locator('strong')).toHaveText('0');
+    await expect(peak.locator('strong')).toHaveText('0');
+    await page.getByRole('combobox', { name: 'Example', exact: true }).selectOption('lookahead');
+    await expect(matrix.getByRole('row')).toHaveCount(2);
+    await expect(matrix.getByRole('columnheader')).toHaveText(['Cell', 'Crew required', 'A']);
+    await expect(matrix.getByRole('row').nth(1).getByRole('cell')).toHaveText(['1 operator', '1']);
+    await page.getByRole('combobox', { name: 'Example', exact: true }).selectOption('base');
+    await expect(matrix).toHaveText(compatibility, { useInnerText: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
