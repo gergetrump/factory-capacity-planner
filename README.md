@@ -41,7 +41,7 @@ npm run dev -- --host 127.0.0.1 --port 5173
 Open **http://127.0.0.1:5173 on that machine**. The Vite proxy forwards `/api` to port 8011. When running on Homeserver, use an SSH tunnel or your existing development port forwarding; for example, replace the hostname below with your SSH destination:
 
 ```bash
-ssh -N -L 5173:127.0.0.1:5173 georgetrump@YOUR_HOMESERVER
+ssh -N -L 5173:127.0.0.1:5173 user@YOUR_HOMESERVER
 ```
 
 Then visit http://127.0.0.1:5173 on the device holding that tunnel. No public deployment or hosted solver service is included.
@@ -108,12 +108,6 @@ Dependency note (18 November 2026): `npm audit --omit=dev` reports no runtime fi
 
 `schema.py` validates strict integer inputs; `model.py` builds and solves the MILP; `greedy.py` supplies the reference; `check.py` independently recomputes physical constraints and metrics. CLI and API call the same core. The API is synchronous, loopback-only by default, with a nonblocking lock within one server process. There are no job queues, child solver processes or restart-resume promises.
 
-## Contribution and learning status
+## Development
 
-Use the [interactive interview learning guide](docs/interview-guide.html) for a complete path from the planning question through the model, code, checked results, benchmark limits, dashboard state and regression tests. Open it directly in a browser: it is self-contained and works offline. Eleven lessons include a tiny exact-enumeration lab, real outage constructions, a code explorer, fourteen mock interview prompts and a locally saved personal practice journal. Lesson marks and practice answers are self-reports, not verification of mastery, authorship or interview readiness.
-
-Start with the [guided code walkthrough and model-change exercise](docs/learning-walkthrough.md). It traces one unit through the application, reproduces the lookahead comparison and demonstrates how forbidding preproduction changes the tiny model's optimum from 0 to 1. The [teaching script](scripts/learning_inventory_limit.py) is isolated from the app; its outputs explicitly record the additional constraint.
-
-This implementation was produced with substantial Codex assistance, including a delegated React implementation and an independent review. The saved project plan and design reviews informed it. George confirmed OR coursework and basic Gurobi familiarity, but his independent review, understanding and modification of this code have not yet been established. Existing application documents have not been expanded to claim this assisted implementation as independently completed work.
-
-Before presenting it in an interview, trace the model and checker, explain the baseline failure, reproduce an experiment and make a small change yourself. No CP-SAT, individual workforce scheduling, measured energy savings or factory deployment is claimed.
+Developed with substantial assistance from OpenAI Codex for implementation, tests and documentation.

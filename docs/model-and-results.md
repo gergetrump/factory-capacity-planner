@@ -69,4 +69,4 @@ Tests exercise schema rejection, mutation of valid plans, stock and staffing edg
 
 Use the README commands and `scripts/record_results.py`. The environment record states Python/platform, source revision (or `uncommitted`) and working-tree state. No source commit has been fabricated. The first local output was produced using Python 3.12.15/Gurobi 14.0.0 on Linux x86_64. Setup uses an isolated virtual environment and checked-in dependency locks.
 
-Before claiming personal achievement, review the assisted implementation and make a small change. Useful exercises are reducing shift staffing, introducing initial stock, explaining why a shared cell reserves crew once, and discussing when the single service objective should gain a tie-breaker. Keep any new experiment's input and result together.
+Useful model variations include reducing shift staffing, introducing initial stock, and adding a secondary objective to break ties. Keep each experiment's input and result together.

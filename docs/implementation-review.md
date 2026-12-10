@@ -1,6 +1,6 @@
 # Independent implementation review
 
-Reviewed locally on 18 November 2026 against revision 2 of the approved Factory Capacity Planner plan. Scope: input validation, formulation, independent arithmetic checker, greedy baseline, outcome reporting, CLI/API, recorded evidence and React input/result pairing. Review used Codex directly; no additional agents or external publication.
+Reviewed locally on 18 November 2026. Scope: input validation, formulation, independent arithmetic checker, greedy baseline, outcome reporting, CLI/API, recorded evidence and React input/result pairing. Review used Codex directly; no additional agents or external publication.
 
 No unresolved material correctness finding was identified in the reviewed implementation. The model implements the single accumulated-backlog objective, fixed whole-shift crews and dense checked outputs. Inventory/activity are reported without hidden optimization priorities. Shortages remain feasible through backlog; unavailable Gurobi is not replaced by a mislabeled heuristic.
 
@@ -24,4 +24,4 @@ No unresolved material correctness finding was identified in the reviewed implem
 
 ## Limits
 
-The independent mathematical oracle covers small instances, not every permitted input. Early-stop/no-incumbent and unavailable-solver cases were checked through the supplied adapter/API tests and code review; this review did not induce a real hardware-dependent timeout or remove the working license. The final browser walkthrough used desktop Chromium, not a cross-browser accessibility audit. Clean-install/wheel and mobile checks were performed separately by the implementation owner and are not represented here as independently repeated. Local results establish a synthetic portfolio demonstration, not industrial performance, public hosting suitability or George's independent mastery of the implementation.
+The independent mathematical oracle covers small instances, not every permitted input. Early-stop/no-incumbent and unavailable-solver cases were checked through the supplied adapter/API tests and code review; this review did not induce a real hardware-dependent timeout or remove the working license. The final browser walkthrough used desktop Chromium, not a cross-browser accessibility audit. Clean-install/wheel and mobile checks were performed separately by the implementation owner and are not represented here as independently repeated. Local results establish a synthetic demonstration, not industrial performance or public hosting suitability.

@@ -31,7 +31,6 @@
     "benchmarks/suite.py": "138f2603d74bbafac088be415fbc6e7bb27b3ff5a6679d65a38ddad0bb33587c",
     "pyproject.toml": "e34c3c3339c38ff18cd1edf50fe32c4b1606e43b989a4784f788bbb08d8ff7be",
     "requirements.lock": "af91ebebff5846985776f280db095e2cd8510fdbefb890b7f34e220b32a603fb",
-    "scripts/learning_inventory_limit.py": "89e8f0c21178177c7b4338a90fe9b0a2ca78afb1f762ea36cca3aa4bd7cdc082",
     "scripts/record_results.py": "d4f6649053caa514e48629d6d5ab80dd3b69eb741c42da6211e3144dba3b2cda",
     "scripts/run_benchmarks.py": "742a2749bf1f62f484fc1a87eb7d09656dd4b9119c6130d7365436dbfc8e8934",
     "src/capacity_planner/__init__.py": "c253fc880ac6a88fd43f9b10041b727521ea44586f57f11ab407ecba65287625",
@@ -226,5 +225,6 @@
   "method_order": "rotate (case_index + repeat_index) modulo 3",
   "timing_scope": "perf_counter wall time: method generation/model/environment setup, extraction and checking; excludes fixture I/O, output serialization, saved-output audit and warmups. Same process; fresh Gurobi environment per run. Portfolio checks all candidates. Not equal compute budgets.",
   "license_scope": "Actual outcomes recorded per run; no license-capacity claim beyond these tested model sizes.",
-  "limitations": "Synthetic predeclared cases, three-repeat default, shared host, no isolation or real-factory extrapolation. TimeLimit controls optimize only, not total wall time. Heuristics have no optimum certificate."
+  "limitations": "Synthetic predeclared cases, three-repeat default, shared host, no isolation or real-factory extrapolation. TimeLimit controls optimize only, not total wall time. Heuristics have no optimum certificate.",
+  "source_manifest_note": "Ancillary exercise script omitted from the published source manifest; benchmark implementation hashes and recorded measurements are unchanged."
 }
